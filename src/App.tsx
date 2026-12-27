@@ -35,13 +35,14 @@ export default function App() {
     const due=trades.filter(t=>t.status==="OPEN" && now>=t.closes);
     if(due.length===0) return;
     const closingValue=prices[prices.length-1];
-    let credit=0;
+    const credit=due.reduce((sum,t)=>{
+      const won=t.side==="UP" ? closingValue>t.entry : closingValue<t.entry;
+      return sum+(won?t.stake*1.82:0);
+    },0);
     setTrades(current=>current.map(t=>{
       if(t.status!=="OPEN" || now<t.closes) return t;
       const won=t.side==="UP" ? closingValue>t.entry : closingValue<t.entry;
-      const payout=won?t.stake*1.82:0;
-      if(won) credit+=payout;
-      return {...t,status:won?"WIN":"LOSS",payout};
+      return {...t,status:won?"WIN":"LOSS",payout:won?t.stake*1.82:0};
     }));
     if(credit>0) setBalance(b=>b+credit);
   },[now,trades,prices]);
