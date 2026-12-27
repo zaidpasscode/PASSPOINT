@@ -21,4 +21,4 @@ export default {async fetch(request,env){const url=new URL(request.url);if(reque
  if(url.pathname==="/api/auth/login"&&request.method==="POST")return auth(request,env,false);
  if(url.pathname==="/api/auth/logout"&&request.method==="POST"){const token=cookieValue(request);if(token)await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(await digest(token)).run();return json({message:"Signed out."},200,{"set-cookie":cookie("",0)})}
  if(url.pathname==="/api/me"&&request.method==="GET"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);const wallet=await env.DB.prepare("SELECT currency,balance_minor_units FROM demo_wallets WHERE user_id=?").bind(user.id).first();return json({user,demoWallet:wallet?{currency:wallet.currency,balanceMinorUnits:wallet.balance_minor_units}:null})}
- return json({error:"Not found."},404)}}};
+ return json({error:"Not found."},404)}};
