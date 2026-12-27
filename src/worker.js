@@ -47,6 +47,6 @@ export default {async fetch(request,env){const url=new URL(request.url);if(reque
  if(url.pathname==="/api/auth/logout"&&request.method==="POST"){const token=cookieValue(request);if(token)await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(await digest(token)).run();return json({message:"Signed out."},200,{"set-cookie":cookie("",0)})}
  if(url.pathname==="/api/me"&&request.method==="GET"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);const wallet=await env.DB.prepare("SELECT currency,balance_minor_units FROM demo_wallets WHERE user_id=?").bind(user.id).first();return json({user,demoWallet:wallet?{currency:wallet.currency,balanceMinorUnits:wallet.balance_minor_units}:null})}
  if(url.pathname==="/api/broker-connections"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);return brokerConnections(request,env,user)}
- const match=url.pathname.match(/^\\/api\\/broker-connections\\/([0-9a-f-]{36})$/i);
+ const match=url.pathname.match(/^\/api\/broker-connections\/([0-9a-f-]{36})$/i);
  if(match&&request.method==="DELETE"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);const result=await env.DB.prepare("DELETE FROM broker_connections WHERE id=? AND user_id=?").bind(match[1],user.id).run();if(!result.meta?.changes)return json({error:"Connection not found."},404);return json({deleted:true,id:match[1]})}
  return json({error:"Not found."},404)}}};
