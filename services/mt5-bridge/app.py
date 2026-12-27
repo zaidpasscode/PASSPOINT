@@ -38,7 +38,8 @@ def require_service_key(x_passpoint_service_key: str = Header(default="")) -> No
 def initialize_terminal() -> None:
     if ENVIRONMENT != "DEMO":
         raise HTTPException(status_code=503, detail="This bridge is locked to DEMO mode.")
-    if not mt5.initialize(path=MT5_PATH) if MT5_PATH else not mt5.initialize():
+    initialized = mt5.initialize(path=MT5_PATH) if MT5_PATH else mt5.initialize()
+    if not initialized:
         raise HTTPException(status_code=503, detail=f"MT5 initialization failed: {mt5.last_error()}")
 
 
