@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check Worker JavaScript syntax
-        run: node --check src/worker.js
+        run: node --check src/worker.js && node --check public/app.js
       - name: Build web application
         run: npm run build
       - name: Compile MT5 bridge source
