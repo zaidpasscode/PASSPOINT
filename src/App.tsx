@@ -44,7 +44,8 @@ export default function App() {
     setTrades(current=>current.map(t=>{
       if(t.status!=="OPEN" || now<t.closes) return t;
       const won=t.side==="UP" ? closingValue>t.entry : closingValue<t.entry;
-      return {...t,status:won?"WIN":"LOSS",payout:won?t.stake*1.82:0};
+      const settledStatus: Trade["status"] = won ? "WIN" : "LOSS";
+      return {...t,status:settledStatus,payout:won?t.stake*1.82:0};
     }));
     if(credit>0) setBalance(b=>b+credit);
   },[now,trades,prices]);
