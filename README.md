@@ -5,7 +5,7 @@ PASSPOINT is an independent digital-options platform prototype. This repository 
 ## Current deployment foundation
 
 - Cloudflare Pages project: `passpoint-web` (GitHub-connected, production branch `main`)
-- Frontend URL: https://passpoint-web.pages.dev
+- Pages project URL reserved: https://passpoint-web.pages.dev (first build is pending GitHub App authorization; do not treat as live yet)
 - Cloudflare Worker API: `passpoint-api`
 - Worker URL: https://passpoint-api.musazaid334.workers.dev
 - D1 database: `passpoint-db`
