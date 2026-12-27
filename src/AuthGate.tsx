@@ -1,4 +1,4 @@
-import { FormEvent, createContext, useContext, useEffect, useState } from "react";
+import { FormEvent, ReactNode, createContext, useContext, useEffect, useState } from "react";
 import { LockKeyhole, Mail, UserRound, ShieldCheck } from "lucide-react";
 import "./auth.css";
 
@@ -11,7 +11,7 @@ export function useAuth() {
   return value;
 }
 
-export default function AuthGate({children}:{children:React.ReactNode}) {
+export default function AuthGate({children}:{children:ReactNode}) {
   const [user,setUser] = useState<AuthUser|null>(null);
   const [checking,setChecking] = useState(true);
   const [register,setRegister] = useState(false);
