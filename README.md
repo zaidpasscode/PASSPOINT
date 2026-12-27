@@ -54,3 +54,7 @@ Cloudflare configuration is in `wrangler.toml`. D1 schema migrations are in `mig
 ## Risk notice
 
 Digital options are high risk. No AI system can guarantee profits. PASSPOINT must remain demo-only until the broker integration, security review, risk controls, and legal/compliance requirements have been independently verified.
+
+## Build verification
+
+GitHub Actions installs dependencies with `npm install` and runs the production build. The workflow intentionally does not use npm dependency caching until a lockfile is committed.
