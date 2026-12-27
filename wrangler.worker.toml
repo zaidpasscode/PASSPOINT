@@ -1,0 +1,12 @@
+name = "passpoint-api"
+main = "src/worker.js"
+compatibility_date = "2026-12-27"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "passpoint-db"
+database_id = "190bd1a7-bf53-4879-a3a9-1791ff0fa342"
+
+[observability]
+enabled = true
