@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bell, ChevronDown, CircleHelp, Clock3, Crown, History, LayoutDashboard, Menu, Settings, ShieldCheck, Sparkles, Wallet, X } from "lucide-react";
 
 type Side = "UP" | "DOWN";
-type Trade = { id:number; side:Side; stake:number; expiry:number; opened:number; closes:number; status:"OPEN"|"WIN"|"LOSS"; payout:number };
+type Trade = { id:number; side:Side; stake:number; expiry:number; opened:number; closes:number; entry:number; status:"OPEN"|"WIN"|"LOSS"; payout:number };
 const expiries = [5, 30, 60, 300];
 const money = (n:number) => "₦" + n.toLocaleString("en-NG",{maximumFractionDigits:2});
 const seed = Array.from({length:42},(_,i)=>50 + Math.sin(i*.55)*9 + Math.cos(i*.19)*5 + i*.16);
@@ -32,25 +32,23 @@ export default function App() {
   },[]);
 
   useEffect(()=>{
-    setTrades(current=>{
-      let changed=false;
-      const next=current.map(t=>{
-        if(t.status==="OPEN" && now>=t.closes){
-          changed=true;
-          const win=Math.random()>.48;
-          const status=win?"WIN":"LOSS";
-          setBalance(b=>b+(win?t.stake*1.82:0));
-          return {...t,status,payout:win?t.stake*1.82:0};
-        }
-        return t;
-      });
-      return changed?next:current;
-    });
-  },[now]);
+    const due=trades.filter(t=>t.status==="OPEN" && now>=t.closes);
+    if(due.length===0) return;
+    const closingValue=prices[prices.length-1];
+    let credit=0;
+    setTrades(current=>current.map(t=>{
+      if(t.status!=="OPEN" || now<t.closes) return t;
+      const won=t.side==="UP" ? closingValue>t.entry : closingValue<t.entry;
+      const payout=won?t.stake*1.82:0;
+      if(won) credit+=payout;
+      return {...t,status:won?"WIN":"LOSS",payout};
+    }));
+    if(credit>0) setBalance(b=>b+credit);
+  },[now,trades,prices]);
 
   useEffect(()=>{
     if(!auto) return;
-    const id=window.setInterval(()=>placeTrade("UP",true),12000);
+    const id=window.setInterval(()=>placeTrade(Math.random()>.5?"UP":"DOWN",true),12000);
     return ()=>window.clearInterval(id);
   },[auto,stake,expiry]);
 
@@ -59,7 +57,7 @@ export default function App() {
     if(!Number.isFinite(amount)||amount<100){setNotice("Minimum demo stake is ₦100");return;}
     if(amount>balance){setNotice("Insufficient demo balance");return;}
     setBalance(b=>b-amount);
-    setTrades(t=>[{id:Date.now()+Math.random(),side,stake:amount,expiry,opened:Date.now(),closes:Date.now()+expiry*1000,status:"OPEN",payout:0},...t].slice(0,30));
+    setTrades(t=>[{id:Date.now()+Math.random(),side,stake:amount,expiry,opened:Date.now(),closes:Date.now()+expiry*1000,entry:prices[prices.length-1],status:"OPEN",payout:0},...t].slice(0,30));
     setNotice(isAuto?"Auto demo order opened":"Demo order opened");
   }
   function timeLeft(t:Trade){return Math.max(0,Math.ceil((t.closes-now)/1000));}
@@ -85,7 +83,7 @@ export default function App() {
     <main className="main">
       <header className="topbar"><div className="top-left"><button className="menu-button" onClick={()=>setMobileMenu(true)}><Menu/></button><div><span className="eyebrow">TRADING TERMINAL</span><h1>Overview</h1></div></div><div className="top-actions"><div className="demo-pill"><span className="live-dot"/> DEMO ACCOUNT</div><button className="icon-btn" onClick={()=>setNotice("You're all caught up")}><Bell size={18}/></button><div className="top-avatar">P</div></div></header>
       <div className="content">
-        <div className="welcome"><div><p className="eyebrow">SUNDAY, DECEMBER 27, 2026</p><h2>Trade with <span className="gold">clarity.</span></h2><p className="muted">Your digital options demo workspace.</p></div><div className="market-status"><span className="status-dot"/> DEMO ENGINE ACTIVE</div></div>
+        <div className="welcome"><div><p className="eyebrow">SUNDAY, DECEMBER 27, 2026</p><h2>Trade with <span className="gold">clarity.</span></h2><p className="muted">Your digital options demo workspace.</p></div><div className="market-status"><span className="status-dot"/> SIMULATOR ACTIVE</div></div>
         <div className="stats-grid">
           <div className="stat-card balance-card"><div className="stat-head"><span>DEMO BALANCE</span><Wallet size={17}/></div><strong>{money(balance)}</strong><small><span className="gold">●</span> Simulated funds only</small></div>
           <div className="stat-card"><div className="stat-head"><span>OPEN POSITIONS</span><Activity size={17}/></div><strong>{openCount.toString().padStart(2,"0")}</strong><small>Currently active</small></div>
@@ -106,7 +104,7 @@ export default function App() {
             <label>Expiry time</label><div className="expiry-grid">{expiries.map(v=><button key={v} className={expiry===v?"chosen":""} onClick={()=>setExpiry(v)}>{v<60?v+"s":v/60+"m"}</button>)}</div>
             <div className="payout-row"><span>Potential demo return</span><b>{money(Number(stake||0)*1.82)}</b></div><div className="payout-note">Illustrative 82% return · Not a broker quote</div>
             <div className="trade-buttons"><button className="up-btn" onClick={()=>placeTrade("UP")}><ArrowUpRight size={18}/> HIGHER</button><button className="down-btn" onClick={()=>placeTrade("DOWN")}><ArrowDownRight size={18}/> LOWER</button></div>
-            <div className="auto-row"><div><b><Sparkles size={15}/> Auto demo mode</b><small>Places simulated orders every 12 seconds</small></div><button className={`switch ${auto?"on":""}`} onClick={()=>setAuto(v=>!v)} aria-label="Toggle auto demo"><span/></button></div>
+            <div className="auto-row"><div><b><Sparkles size={15}/> Auto demo test</b><small>Random demo orders every 12 seconds · Not AI</small></div><button className={`switch ${auto?"on":""}`} onClick={()=>setAuto(v=>!v)} aria-label="Toggle auto demo"><span/></button></div>
             <p className="notice">{notice}</p>
           </section>
         </div>
