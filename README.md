@@ -1,52 +1,56 @@
 # PASSPOINT
 
-PASSPOINT is an independent digital-options trading platform prototype.
+PASSPOINT is an independent digital-options platform prototype. This repository is separate from the existing AI Forex project.
 
-## Current stage
+## Current deployment foundation
 
-The first version is a **demo-only** responsive web application. It does not connect to a broker, send real orders, accept deposits, or process withdrawals. Demo balances, generated prices, and trade outcomes are simulated and must not be interpreted as live market results or evidence of profitability.
+- Cloudflare Pages project: `passpoint-web` (GitHub-connected, production branch `main`)
+- Frontend URL: https://passpoint-web.pages.dev
+- Cloudflare Worker API: `passpoint-api`
+- Worker URL: https://passpoint-api.musazaid334.workers.dev
+- D1 database: `passpoint-db`
+- Same-origin Pages Function proxy: `/api/*` -> Worker service binding
+- D1 tables: user profiles, password credentials, sessions, demo wallets, demo trades, bot settings, and audit events
 
-The demo trade settlement compares the generated closing value with the simulated entry value and selected direction. The "Auto demo test" is deliberately labelled as a non-AI randomized simulation; it is not a trained model and must never be presented as an AI trading robot.
+## Authentication foundation
 
-## Current interface
+The Worker currently provides:
+- `GET /api/health` — API and database health
+- `POST /api/auth/register` — create an account and initial NGN demo wallet
+- `POST /api/auth/login` — sign in
+- `POST /api/auth/logout` — revoke the current session
+- `GET /api/me` — return the authenticated profile and demo wallet
 
-- Responsive mobile and desktop trading dashboard
-- Demo balance and configurable expiry periods
-- Higher / Lower manual demo orders
-- Simulated chart and price feed
-- Open-position countdown and trade history
-- Clearly labelled automatic demo test mode
+Passwords are hashed with PBKDF2-SHA-256. Session tokens are random, stored as SHA-256 hashes, and sent to browsers in Secure, HttpOnly, SameSite=Lax cookies. The frontend uses a same-origin Pages Function proxy; browser requests do not need cross-origin API access.
 
-## Planned capabilities
+## Current trading stage
 
-1. User registration, login, and persistent demo accounts
-2. Market-data integration with feed freshness checks
-3. Strategy research, backtesting, and out-of-sample evaluation
-4. Machine-learning decision engine with confidence calibration
-5. Risk controls, trade limits, and an emergency stop
-6. Broker execution adapter only where an official, authorized API is available
-7. Auditable order and account activity
-8. Security, monitoring, and deployment
+The trading dashboard is still a demo-only prototype:
+- Chart values are generated, not live market prices.
+- Demo orders are currently held in frontend state; persistent trade execution and settlement are not yet connected.
+- The auto demo test is a randomized simulation, not an AI model.
+- No broker, deposits, withdrawals, or real-money orders are connected.
+
+## Next engineering milestones
+
+1. Complete account security hardening (rate limits, password reset, email verification, session cleanup, and abuse protection).
+2. Persist demo orders and wallet ledger changes server-side with transactional balance checks.
+3. Connect a verified market-data feed with freshness and outage handling.
+4. Build and evaluate the AI decision engine with backtesting and out-of-sample validation.
+5. Add demo bot orchestration, stake limits, daily loss limits, and an emergency stop.
+6. Integrate a broker only if it provides an official, authorized API and the required legal/compliance checks are complete.
+7. Add monitoring, automated tests, backups, and operational alerts.
 
 ## Development
-
-The application uses React, TypeScript, and Vite.
 
 ```bash
 npm install
 npm run dev
-```
-
-To run the production build check:
-
-```bash
 npm run build
 ```
 
-GitHub Actions runs the production build check on pushes and pull requests to `main`.
+Cloudflare configuration is in `wrangler.toml`. D1 schema migrations are in `migrations/`.
 
-## Safety
+## Risk notice
 
-Digital options are high risk. No AI model can guarantee winning trades. Live trading must remain disabled until a legitimate broker integration, security review, risk controls, and legal/compliance checks are complete.
-
-This repository is separate from the existing AI Forex project.
+Digital options are high risk. No AI system can guarantee profits. PASSPOINT must remain demo-only until the broker integration, security review, risk controls, and legal/compliance requirements have been independently verified.
