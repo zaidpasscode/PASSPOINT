@@ -41,7 +41,7 @@ export default function App() {
       const won=t.side==="UP" ? closingValue>t.entry : closingValue<t.entry;
       return sum+(won?t.stake*1.82:0);
     },0);
-    setTrades(current=>current.map(t=>{
+    setTrades(current=>current.map<Trade>(t=>{
       if(t.status!=="OPEN" || now<t.closes) return t;
       const won=t.side==="UP" ? closingValue>t.entry : closingValue<t.entry;
       const settledStatus: Trade["status"] = won ? "WIN" : "LOSS";
