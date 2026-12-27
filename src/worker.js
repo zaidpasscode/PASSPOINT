@@ -24,14 +24,13 @@ async function auth(request,env,register){
   if(!displayName)return json({error:"Enter your name."},400);
   const exists=await env.DB.prepare("SELECT id FROM user_profiles WHERE email=?").bind(email).first();
   if(exists)return json({error:"An account with this email already exists. Sign in instead."},409);
-  const id=crypto.randomUUID(),salt=randomToken(16),hash=await passwordHash(b.password,salt);
+  const id=crypto.randomUUID(),salt=randomToken(16),hash=await passwordHash(b.password,salt),token=randomToken(),tokenHash=await digest(token);
   try{
    await env.DB.batch([
     env.DB.prepare("INSERT INTO user_profiles(id,email,display_name) VALUES(?,?,?)").bind(id,email,displayName),
     env.DB.prepare("INSERT INTO user_credentials(user_id,password_hash,password_salt,password_iterations) VALUES(?,?,?,?)").bind(id,hash,salt,PBKDF2_ITERATIONS),
-    env.DB.prepare("INSERT INTO bot_settings(user_id) VALUES(?)").bind(id)
+    env.DB.prepare("INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),id,tokenHash,new Date(Date.now()+SESSION_DAYS*86400000).toISOString())
    ]);
-   const token=await issueSession(env.DB,id);
    return json({user:{id,email,displayName}},201,{"set-cookie":cookie(token)});
   }catch(error){
    console.error("PASSPOINT registration failed:",error?.message||"unknown database error");
