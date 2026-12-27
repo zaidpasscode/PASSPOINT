@@ -1,0 +1,26 @@
+name: PASSPOINT foundation checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, "feature/**"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Worker JavaScript syntax
+        run: node --check src/worker.js
+      - name: Build web application
+        run: npm run build
+      - name: Compile MT5 bridge source
+        run: python -m py_compile services/mt5-bridge/app.py
+      - name: Validate broker migration against SQLite
+        run: python tests/test_broker_migration.py
