@@ -1,18 +1,17 @@
--- PASSPOINT multi-broker foundation. This migration stores account metadata only.
--- Broker passwords, terminal credentials and API secrets must never be stored in D1.
+-- PASSPOINT broker connection metadata. Never store broker passwords, terminal credentials or API secrets here.
 CREATE TABLE IF NOT EXISTS broker_connections (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
   provider TEXT NOT NULL,
   label TEXT NOT NULL,
-  environment TEXT NOT NULL DEFAULT 'DEMO' CHECK(environment = 'DEMO'),
+  environment TEXT NOT NULL CHECK(environment IN ('DEMO','LIVE')),
   external_account_id TEXT,
   server_name TEXT,
   status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','CONNECTED','DISCONNECTED','ERROR')),
-  permissions_json TEXT NOT NULL DEFAULT '{"read_account":true,"read_market_data":true,"place_demo_orders":false}',
+  permissions_json TEXT NOT NULL DEFAULT '{"read_account":false,"read_market_data":false,"place_orders":false}',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  UNIQUE(user_id, provider, external_account_id)
+  UNIQUE(user_id, provider, environment, external_account_id)
 );
 CREATE INDEX IF NOT EXISTS idx_broker_connections_user ON broker_connections(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS broker_order_events (
