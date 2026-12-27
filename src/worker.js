@@ -10,13 +10,42 @@ async function passwordHash(password,salt,iterations=PBKDF2_ITERATIONS){const ke
 function cookieValue(request){for(const p of (request.headers.get("cookie")||"").split(";")){const [k,...v]=p.trim().split("=");if(k===SESSION_COOKIE)return v.join("=")}return null}
 function cookie(token,maxAge=SESSION_DAYS*86400){return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`}
 async function body(request){try{return await request.json()}catch{return null}}
-const emailOk=v=>typeof v==="string"&&v.length<=254&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(v);
+const emailOk=v=>typeof v==="string"&&v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const passwordOk=v=>typeof v==="string"&&v.length>=10&&v.length<=128;
 async function issueSession(db,userId){const token=randomToken(),hash=await digest(token);await db.prepare("INSERT INTO auth_sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),userId,hash,new Date(Date.now()+SESSION_DAYS*86400000).toISOString()).run();return token}
 async function getUser(request,env){const token=cookieValue(request);if(!token)return null;const row=await env.DB.prepare("SELECT p.id,p.email,p.display_name,s.id session_id FROM auth_sessions s JOIN user_profiles p ON p.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? LIMIT 1").bind(await digest(token),new Date().toISOString()).first();if(!row)return null;return{id:row.id,email:row.email,displayName:row.display_name||""}}
-async function auth(request,env,register){const b=await body(request);if(!b)return json({error:"Send valid JSON."},400);const email=typeof b.email==="string"?b.email.trim().toLowerCase():"";if(!emailOk(email)||!passwordOk(b.password))return json({error:"Enter a valid email and a password of 10–128 characters."},400);
- if(register){const displayName=typeof b.displayName==="string"?b.displayName.trim().slice(0,80):"";const exists=await env.DB.prepare("SELECT id FROM user_profiles WHERE email=?").bind(email).first();if(exists)return json({error:"An account with this email already exists."},409);const id=crypto.randomUUID(),salt=randomToken(16),hash=await passwordHash(b.password,salt);try{await env.DB.batch([env.DB.prepare("INSERT INTO user_profiles(id,email,display_name) VALUES(?,?,?)").bind(id,email,displayName),env.DB.prepare("INSERT INTO user_credentials(user_id,password_hash,password_salt,password_iterations) VALUES(?,?,?,?)").bind(id,hash,salt,PBKDF2_ITERATIONS),env.DB.prepare("INSERT INTO demo_wallets(id,user_id,currency,balance_minor_units) VALUES(?,?,?,?)").bind(crypto.randomUUID(),id,"NGN",1000000),env.DB.prepare("INSERT INTO bot_settings(user_id) VALUES(?)").bind(id)])}catch{return json({error:"Account creation failed. Please try again."},500)}const token=await issueSession(env.DB,id);return json({user:{id,email,displayName}},201,{"set-cookie":cookie(token)})}
- const row=await env.DB.prepare("SELECT p.id,p.email,p.display_name,c.password_hash,c.password_salt,c.password_iterations FROM user_profiles p JOIN user_credentials c ON c.user_id=p.id WHERE p.email=? LIMIT 1").bind(email).first();if(!row)return json({error:"Invalid email or password."},401);if(await passwordHash(b.password,row.password_salt,row.password_iterations)!==row.password_hash)return json({error:"Invalid email or password."},401);const token=await issueSession(env.DB,row.id);return json({user:{id:row.id,email:row.email,displayName:row.display_name||""}},200,{"set-cookie":cookie(token)})}
+async function auth(request,env,register){
+ const b=await body(request);
+ if(!b)return json({error:"Send valid JSON."},400);
+ const email=typeof b.email==="string"?b.email.trim().toLowerCase():"";
+ if(!emailOk(email)||!passwordOk(b.password))return json({error:"Enter a valid email and a password of 10–128 characters."},400);
+ if(register){
+  const displayName=typeof b.displayName==="string"?b.displayName.trim().slice(0,80):"";
+  if(!displayName)return json({error:"Enter your name."},400);
+  const exists=await env.DB.prepare("SELECT id FROM user_profiles WHERE email=?").bind(email).first();
+  if(exists)return json({error:"An account with this email already exists. Sign in instead."},409);
+  const id=crypto.randomUUID(),salt=randomToken(16),hash=await passwordHash(b.password,salt);
+  try{
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO user_profiles(id,email,display_name) VALUES(?,?,?)").bind(id,email,displayName),
+    env.DB.prepare("INSERT INTO user_credentials(user_id,password_hash,password_salt,password_iterations) VALUES(?,?,?,?)").bind(id,hash,salt,PBKDF2_ITERATIONS),
+    env.DB.prepare("INSERT INTO bot_settings(user_id) VALUES(?)").bind(id)
+   ]);
+   const token=await issueSession(env.DB,id);
+   return json({user:{id,email,displayName}},201,{"set-cookie":cookie(token)});
+  }catch(error){
+   console.error("PASSPOINT registration failed:",error?.message||"unknown database error");
+   const duplicate=await env.DB.prepare("SELECT id FROM user_profiles WHERE email=?").bind(email).first().catch(()=>null);
+   if(duplicate)return json({error:"An account with this email already exists. Sign in instead."},409);
+   return json({error:"We couldn't create your account right now. Please try again shortly."},500);
+  }
+ }
+ const row=await env.DB.prepare("SELECT p.id,p.email,p.display_name,c.password_hash,c.password_salt,c.password_iterations FROM user_profiles p JOIN user_credentials c ON c.user_id=p.id WHERE p.email=? LIMIT 1").bind(email).first();
+ if(!row)return json({error:"Invalid email or password."},401);
+ if(await passwordHash(b.password,row.password_salt,row.password_iterations)!==row.password_hash)return json({error:"Invalid email or password."},401);
+ const token=await issueSession(env.DB,row.id);
+ return json({user:{id:row.id,email:row.email,displayName:row.display_name||""}},200,{"set-cookie":cookie(token)});
+}
 async function brokerConnections(request,env,user){
  if(request.method==="GET"){
   const result=await env.DB.prepare("SELECT id,provider,label,environment,external_account_id,server_name,status,permissions_json,created_at,updated_at FROM broker_connections WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
@@ -45,7 +74,7 @@ export default {async fetch(request,env){const url=new URL(request.url);if(reque
  if(url.pathname==="/api/auth/register"&&request.method==="POST")return auth(request,env,true);
  if(url.pathname==="/api/auth/login"&&request.method==="POST")return auth(request,env,false);
  if(url.pathname==="/api/auth/logout"&&request.method==="POST"){const token=cookieValue(request);if(token)await env.DB.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(await digest(token)).run();return json({message:"Signed out."},200,{"set-cookie":cookie("",0)})}
- if(url.pathname==="/api/me"&&request.method==="GET"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);const wallet=await env.DB.prepare("SELECT currency,balance_minor_units FROM demo_wallets WHERE user_id=?").bind(user.id).first();return json({user,demoWallet:wallet?{currency:wallet.currency,balanceMinorUnits:wallet.balance_minor_units}:null})}
+ if(url.pathname==="/api/me"&&request.method==="GET"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);return json({user})}
  if(url.pathname==="/api/broker-connections"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);return brokerConnections(request,env,user)}
  const match=url.pathname.match(/^\/api\/broker-connections\/([0-9a-f-]{36})$/i);
  if(match&&request.method==="DELETE"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);const result=await env.DB.prepare("DELETE FROM broker_connections WHERE id=? AND user_id=?").bind(match[1],user.id).run();if(!result.meta?.changes)return json({error:"Connection not found."},404);return json({deleted:true,id:match[1]})}
