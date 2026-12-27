@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "./AuthGate";
 import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bell, ChevronDown, CircleHelp, Clock3, Crown, History, LayoutDashboard, Menu, Settings, ShieldCheck, Sparkles, Wallet, X } from "lucide-react";
 
 type Side = "UP" | "DOWN";
@@ -8,6 +9,7 @@ const money = (n:number) => "₦" + n.toLocaleString("en-NG",{maximumFractionDig
 const seed = Array.from({length:42},(_,i)=>50 + Math.sin(i*.55)*9 + Math.cos(i*.19)*5 + i*.16);
 
 export default function App() {
+  const { user, logout } = useAuth();
   const [balance,setBalance] = useState(10000);
   const [stake,setStake] = useState("500");
   const [expiry,setExpiry] = useState(30);
@@ -78,7 +80,7 @@ export default function App() {
         <a onClick={()=>setNotice("Settings module is coming next")}><Settings size={18}/> Settings</a>
         <a onClick={()=>setNotice("Help center is coming next")}><CircleHelp size={18}/> Help center</a>
       </nav>
-      <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={17}/><span>Demo mode safeguards<br/><small>No real funds connected</small></span></div><div className="user"><div className="avatar">P</div><div><b>PASSPOINT User</b><small>Demo account</small></div><ChevronDown size={15}/></div></div>
+      <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={17}/><span>Demo mode safeguards<br/><small>No real funds connected</small></span></div><div className="user"><div className="avatar">P</div><div className="user-identity"><b>{user.displayName || user.email}</b><small>Authenticated account</small></div><button className="signout" onClick={()=>void logout()}>Sign out</button></div></div>
     </aside>
     {mobileMenu&&<div className="scrim" onClick={()=>setMobileMenu(false)}/>}
     <main className="main">
