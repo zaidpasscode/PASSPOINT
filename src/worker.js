@@ -49,4 +49,4 @@ export default {async fetch(request,env){const url=new URL(request.url);if(reque
  if(url.pathname==="/api/broker-connections"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);return brokerConnections(request,env,user)}
  const match=url.pathname.match(/^\/api\/broker-connections\/([0-9a-f-]{36})$/i);
  if(match&&request.method==="DELETE"){const user=await getUser(request,env);if(!user)return json({error:"Authentication required."},401);const result=await env.DB.prepare("DELETE FROM broker_connections WHERE id=? AND user_id=?").bind(match[1],user.id).run();if(!result.meta?.changes)return json({error:"Connection not found."},404);return json({deleted:true,id:match[1]})}
- return json({error:"Not found."},404)}}};
+ return json({error:"Not found."},404)}};
