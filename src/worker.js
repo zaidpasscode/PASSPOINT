@@ -1,6 +1,8 @@
 const SESSION_COOKIE = "__Host-passpoint_session";
 const SESSION_DAYS = 7;
-const PBKDF2_ITERATIONS = 310000;
+// Cloudflare Workers WebCrypto rejects PBKDF2 iteration counts above 100000.
+// Persist this exact value per account so login derives with the same work factor.
+const PBKDF2_ITERATIONS = 100000;
 const SUPPORTED_PROVIDERS = new Set(["MT5"]);
 function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}})}
 function randomToken(bytes=32){const v=crypto.getRandomValues(new Uint8Array(bytes));return btoa(String.fromCharCode(...v)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","")}
