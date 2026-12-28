@@ -47,6 +47,57 @@ async function auth(request,env,register){
  const token=await issueSession(env.DB,row.id);
  return json({user:{id:row.id,email:row.email,displayName:row.display_name||""}},200,{"set-cookie":cookie(token)});
 }
+
+const PUBLIC_MARKET_PROVIDERS = new Set(["BINANCE","BYBIT","OKX","KRAKEN","COINBASE_EXCHANGE"]);
+function validMarketSymbol(value) {
+ if(typeof value!=="string")return null;
+ const symbol=value.trim().toUpperCase();
+ if(!symbol||symbol.length>40||!/^[A-Z0-9._-]+$/.test(symbol))return null;
+ return symbol;
+}
+function positivePrice(value) {
+ const number=Number(value);
+ return Number.isFinite(number)&&number>0?String(value):null;
+}
+async function publicTicker(request) {
+ const url=new URL(request.url);
+ const provider=(url.searchParams.get("provider")||"").toUpperCase();
+ const symbol=validMarketSymbol(url.searchParams.get("symbol"));
+ if(!PUBLIC_MARKET_PROVIDERS.has(provider))return json({error:"Unsupported public market-data provider."},400);
+ if(!symbol)return json({error:"A valid provider-native symbol is required."},400);
+ const encoded=encodeURIComponent(symbol);
+ let endpoint="",parse;
+ if(provider==="BINANCE"){
+  endpoint="https://api.binance.com/api/v3/ticker/24hr?symbol="+encoded;
+  parse=d=>({price:d.lastPrice,bid:d.bidPrice,ask:d.askPrice,timestamp:d.closeTime});
+ }else if(provider==="BYBIT"){
+  endpoint="https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encoded;
+  parse=d=>{const row=d?.result?.list?.[0];if(d?.retCode!==0||!row)throw new Error("No Bybit Spot ticker for this symbol.");return{price:row.lastPrice,bid:row.bid1Price,ask:row.ask1Price,timestamp:d.time||row.ts};};
+ }else if(provider==="OKX"){
+  endpoint="https://www.okx.com/api/v5/market/ticker?instId="+encoded;
+  parse=d=>{const row=d?.data?.[0];if(d?.code!=="0"||!row)throw new Error("No OKX ticker for this instrument.");return{price:row.last,bid:row.bidPx,ask:row.askPx,timestamp:row.ts};};
+ }else if(provider==="KRAKEN"){
+  endpoint="https://api.kraken.com/0/public/Ticker?pair="+encoded;
+  parse=d=>{const row=Object.values(d?.result||{})[0];if((d?.error||[]).length||!row)throw new Error("No Kraken ticker for this pair identifier.");return{price:row.c?.[0],bid:row.b?.[0],ask:row.a?.[0],timestamp:null};};
+ }else{
+  endpoint="https://api.exchange.coinbase.com/products/"+encoded+"/ticker";
+  parse=d=>({price:d.price,bid:d.bid,ask:d.ask,timestamp:d.time?Date.parse(d.time):null});
+ }
+ try{
+  const response=await fetch(endpoint,{headers:{"accept":"application/json","user-agent":"PASSPOINT-AI/1.0"},cf:{cacheTtl:2,cacheEverything:true}});
+  if(!response.ok)return json({error:"Market-data provider returned HTTP "+response.status,provider,symbol},502);
+  const payload=await response.json();
+  const quote=parse(payload);
+  const price=positivePrice(quote.price),bid=quote.bid==null?null:positivePrice(quote.bid),ask=quote.ask==null?null:positivePrice(quote.ask);
+  if(!price||(quote.bid!=null&&!bid)||(quote.ask!=null&&!ask))return json({error:"Provider returned invalid market prices.",provider,symbol},502);
+  const timestamp=quote.timestamp==null?null:Number(quote.timestamp);
+  if(timestamp!==null&&(!Number.isFinite(timestamp)||timestamp<=0))return json({error:"Provider returned an invalid timestamp.",provider,symbol},502);
+  return json({provider:provider.toLowerCase(),product:"spot",symbol,price,bid,ask,timestamp_ms:timestamp,source:"official public exchange REST API",received_at:new Date().toISOString(),live_execution_enabled:false});
+ }catch(error){
+  return json({error:error instanceof Error?error.message:"Market-data request failed.",provider:provider.toLowerCase(),symbol},502);
+ }
+}
+
 async function brokerConnections(request,env,user){
  if(request.method==="GET"){
   const result=await env.DB.prepare("SELECT id,provider,label,environment,external_account_id,server_name,status,permissions_json,created_at,updated_at FROM broker_connections WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
@@ -70,7 +121,7 @@ async function brokerConnections(request,env,user){
  }
  return json({error:"Method not allowed."},405);
 }
-export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"allow":"GET, POST, DELETE, OPTIONS","access-control-allow-methods":"GET, POST, DELETE, OPTIONS","access-control-allow-headers":"content-type"}});if(url.pathname==="/api/health"&&request.method==="GET"){try{await env.DB.prepare("SELECT 1").first();return json({status:"ok",service:"PASSPOINT API",database:"connected",mode:"hybrid-integration-foundation",liveTradingEnabled:false})}catch{return json({status:"degraded",database:"unavailable"},503)}}
+export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"allow":"GET, POST, DELETE, OPTIONS","access-control-allow-methods":"GET, POST, DELETE, OPTIONS","access-control-allow-headers":"content-type"}});if(url.pathname==="/api/market-data/ticker"&&request.method==="GET")return publicTicker(request);if(url.pathname==="/api/health"&&request.method==="GET"){try{await env.DB.prepare("SELECT 1").first();return json({status:"ok",service:"PASSPOINT API",database:"connected",mode:"hybrid-integration-foundation",liveTradingEnabled:false})}catch{return json({status:"degraded",database:"unavailable"},503)}}
  if(request.method!=="GET"&&request.method!=="POST"&&request.method!=="DELETE")return json({error:"Method not allowed."},405);
  if(url.pathname==="/api/auth/register"&&request.method==="POST")return auth(request,env,true);
  if(url.pathname==="/api/auth/login"&&request.method==="POST")return auth(request,env,false);
