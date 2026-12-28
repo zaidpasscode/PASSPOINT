@@ -4,14 +4,17 @@ This is the first AI/ML foundation for PASSPOINT. It is an analysis and model-tr
 
 ## Capabilities in this milestone
 
-- OHLCV input validation and chronological ordering.
+- Strict timestamp and OHLCV validation, including chronological order and candle consistency.
 - Feature engineering: returns, EMA relationships, RSI, MACD, ATR, Bollinger position/width, volume z-score, candle range/body and trend strength.
 - Soft-voting ensemble using histogram gradient boosting and random forest.
 - Future-horizon directional labels with a configurable minimum-return threshold.
 - Chronological 80/20 holdout evaluation (never random train/test shuffling).
 - Model persistence with atomic file replacement.
 - Authenticated training and inference endpoints.
-- Market-regime detection (trending, ranging, high volatility).\n- Purged expanding-window walk-forward evaluation with spread, commission and slippage assumptions.\n- Trading metrics: expectancy, profit factor, drawdown, turnover and exposure.\n- Strict timestamp and OHLCV data validation.\n- A fail-closed risk-policy function that does not place orders.
+- Market-regime detection (trending, ranging, high volatility).
+- Purged expanding-window walk-forward evaluation with spread, commission and slippage assumptions.
+- Trading metrics: expectancy, profit factor, drawdown, turnover and exposure.
+- A fail-closed risk-policy function that does not place orders.
 
 ## Run locally
 
@@ -36,13 +39,14 @@ Do not expose this service directly to the public internet. Put it behind a priv
 
 - `GET /health`: service and model readiness; no trading execution.
 - `POST /v1/train`: authenticated model training using timestamped OHLCV bars.
-- `POST /v1/analyze`: authenticated inference using timestamped OHLCV bars, including market-regime context.\n- `POST /v1/evaluate`: authenticated multi-fold walk-forward evaluation with explicit cost assumptions.
+- `POST /v1/analyze`: authenticated inference using timestamped OHLCV bars, including market-regime context.
+- `POST /v1/evaluate`: authenticated multi-fold walk-forward evaluation with explicit cost assumptions.
 
-The first implementation requires at least 500 complete labelled training samples after feature preparation. It returns holdout classification metrics, but those metrics are not proof of profitability. Production evaluation still needs walk-forward folds, realistic spread/slippage/commission modelling, out-of-sample periods, broker-specific validation and ongoing drift monitoring.
+The first implementation requires at least 500 complete labelled samples after feature preparation. It returns holdout classification metrics, but those metrics are not proof of profitability. Production evaluation still needs walk-forward folds, realistic spread/slippage/commission modelling, out-of-sample periods, broker-specific validation and ongoing drift monitoring.
 
 ## Important limitations
 
-- The service does not fetch market data. A verified broker/data adapter must supply it.
+- The service does not fetch market data. A verified market-data adapter must supply it.
 - It does not submit, modify or close broker orders.
 - The current model is a baseline ensemble, not a claim of state-of-the-art performance.
 - A model trained on one instrument/timeframe must not be assumed valid for another.
