@@ -157,6 +157,33 @@ async function publicCandles(request) {
  }catch(error){return json({error:error instanceof Error?error.message:"Market-data request failed.",provider:provider.toLowerCase(),symbol},502);}
 }
 
+
+async function aiAnalyze(request,env) {
+ const user=await getUser(request,env);
+ if(!user)return json({error:"Authentication required."},401);
+ if(!env.AI_ENGINE_URL||!env.PASSPOINT_AI_SERVICE_KEY)return json({error:"AI inference service is not configured. Public market data remains available, but AI predictions are unavailable until the private AI service is deployed and secured."},503);
+ const incoming=new URL(request.url);
+ const provider=(incoming.searchParams.get("provider")||"").toUpperCase();
+ const symbol=validMarketSymbol(incoming.searchParams.get("symbol"));
+ const interval=incoming.searchParams.get("interval")||"1m";
+ if(!symbol)return json({error:"A valid provider-native symbol is required."},400);
+ const candleUrl=new URL(request.url);
+ candleUrl.pathname="/api/market-data/candles";
+ const marketResponse=await publicCandles(new Request(candleUrl.toString(),{method:"GET"}));
+ const market=await marketResponse.json();
+ if(!marketResponse.ok)return json({error:market.error||"Verified market data is unavailable."},marketResponse.status);
+ const bars=market.candles.map(c=>({timestamp:Math.floor(c.timestamp/1000),open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}));
+ let endpoint;
+ try{endpoint=new URL("/v1/analyze",env.AI_ENGINE_URL);}catch{return json({error:"AI service endpoint configuration is invalid."},503);}
+ if(endpoint.protocol!=="https:")return json({error:"AI service must use HTTPS."},503);
+ try{
+  const response=await fetch(endpoint.toString(),{method:"POST",headers:{"content-type":"application/json","x-passpoint-ai-key":env.PASSPOINT_AI_SERVICE_KEY},body:JSON.stringify({symbol,timeframe:interval,bars})});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)return json({error:result.detail||"AI inference service rejected this analysis request.",ai_status:response.status},response.status===409?409:502);
+  return json({provider:provider.toLowerCase(),product:"spot",symbol,interval,market_data_source:market.source,market_data_received_at:market.received_at,analysis:result,order_submitted:false,live_execution_enabled:false});
+ }catch{return json({error:"Private AI inference service could not be reached.",order_submitted:false},502);}
+}
+
 async function brokerConnections(request,env,user){
  if(request.method==="GET"){
   const result=await env.DB.prepare("SELECT id,provider,label,environment,external_account_id,server_name,status,permissions_json,created_at,updated_at FROM broker_connections WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
@@ -180,7 +207,7 @@ async function brokerConnections(request,env,user){
  }
  return json({error:"Method not allowed."},405);
 }
-export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"allow":"GET, POST, DELETE, OPTIONS","access-control-allow-methods":"GET, POST, DELETE, OPTIONS","access-control-allow-headers":"content-type"}});if(url.pathname==="/api/market-data/candles"&&request.method==="GET")return publicCandles(request);if(url.pathname==="/api/market-data/ticker"&&request.method==="GET")return publicTicker(request);if(url.pathname==="/api/health"&&request.method==="GET"){try{await env.DB.prepare("SELECT 1").first();return json({status:"ok",service:"PASSPOINT API",database:"connected",mode:"hybrid-integration-foundation",liveTradingEnabled:false})}catch{return json({status:"degraded",database:"unavailable"},503)}}
+export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"allow":"GET, POST, DELETE, OPTIONS","access-control-allow-methods":"GET, POST, DELETE, OPTIONS","access-control-allow-headers":"content-type"}});if(url.pathname==="/api/ai/analyze"&&request.method==="GET")return aiAnalyze(request,env);if(url.pathname==="/api/market-data/candles"&&request.method==="GET")return publicCandles(request);if(url.pathname==="/api/market-data/ticker"&&request.method==="GET")return publicTicker(request);if(url.pathname==="/api/health"&&request.method==="GET"){try{await env.DB.prepare("SELECT 1").first();return json({status:"ok",service:"PASSPOINT API",database:"connected",mode:"hybrid-integration-foundation",liveTradingEnabled:false})}catch{return json({status:"degraded",database:"unavailable"},503)}}
  if(request.method!=="GET"&&request.method!=="POST"&&request.method!=="DELETE")return json({error:"Method not allowed."},405);
  if(url.pathname==="/api/auth/register"&&request.method==="POST")return auth(request,env,true);
  if(url.pathname==="/api/auth/login"&&request.method==="POST")return auth(request,env,false);
