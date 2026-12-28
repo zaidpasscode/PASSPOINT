@@ -98,6 +98,65 @@ async function publicTicker(request) {
  }
 }
 
+
+const CANDLE_INTERVALS = {
+ "1m":{binance:"1m",bybit:"1",okx:"1m",kraken:1,coinbase:60},
+ "5m":{binance:"5m",bybit:"5",okx:"5m",kraken:5,coinbase:300},
+ "15m":{binance:"15m",bybit:"15",okx:"15m",kraken:15,coinbase:900},
+ "30m":{binance:"30m",bybit:"30",okx:"30m",kraken:30,coinbase:null},
+ "1h":{binance:"1h",bybit:"60",okx:"1H",kraken:60,coinbase:3600},
+ "4h":{binance:"4h",bybit:"240",okx:"4H",kraken:240,coinbase:21600},
+ "1d":{binance:"1d",bybit:"D",okx:"1D",kraken:1440,coinbase:86400}
+};
+function validCandle(row) {
+ const values=[row.timestamp,row.open,row.high,row.low,row.close,row.volume].map(Number);
+ const [timestamp,open,high,low,close,volume]=values;
+ return Number.isFinite(timestamp)&&timestamp>0&&[open,high,low,close].every(v=>Number.isFinite(v)&&v>0)&&Number.isFinite(volume)&&volume>=0&&high>=Math.max(open,close,low)&&low<=Math.min(open,close,high);
+}
+async function publicCandles(request) {
+ const url=new URL(request.url);
+ const provider=(url.searchParams.get("provider")||"").toUpperCase();
+ const symbol=validMarketSymbol(url.searchParams.get("symbol"));
+ const interval=url.searchParams.get("interval")||"1m";
+ const limitRaw=Number(url.searchParams.get("limit")||200);
+ const limit=Number.isInteger(limitRaw)?Math.min(300,Math.max(100,limitRaw)):0;
+ const map=CANDLE_INTERVALS[interval];
+ if(!PUBLIC_MARKET_PROVIDERS.has(provider))return json({error:"Unsupported public market-data provider."},400);
+ if(!symbol)return json({error:"A valid provider-native symbol is required."},400);
+ if(!map||!limit)return json({error:"Use a supported interval and a limit from 100 to 300."},400);
+ if(provider==="COINBASE_EXCHANGE"&&map.coinbase===null)return json({error:"Coinbase does not support this candle interval."},400);
+ const encoded=encodeURIComponent(symbol);
+ let endpoint="",normalize;
+ if(provider==="BINANCE"){
+  endpoint="https://api.binance.com/api/v3/klines?symbol="+encoded+"&interval="+map.binance+"&limit="+limit;
+  normalize=rows=>rows.map(r=>({timestamp:Number(r[0]),open:r[1],high:r[2],low:r[3],close:r[4],volume:r[5]}));
+ }else if(provider==="BYBIT"){
+  endpoint="https://api.bybit.com/v5/market/kline?category=spot&symbol="+encoded+"&interval="+map.bybit+"&limit="+limit;
+  normalize=d=>{if(d?.retCode!==0||!Array.isArray(d?.result?.list))throw new Error("Bybit returned no candle data.");return d.result.list.map(r=>({timestamp:Number(r[0]),open:r[1],high:r[2],low:r[3],close:r[4],volume:r[5]}));};
+ }else if(provider==="OKX"){
+  endpoint="https://www.okx.com/api/v5/market/candles?instId="+encoded+"&bar="+map.okx+"&limit="+limit;
+  normalize=d=>{if(d?.code!=="0"||!Array.isArray(d?.data))throw new Error("OKX returned no candle data.");return d.data.map(r=>({timestamp:Number(r[0]),open:r[1],high:r[2],low:r[3],close:r[4],volume:r[5]}));};
+ }else if(provider==="KRAKEN"){
+  endpoint="https://api.kraken.com/0/public/OHLC?pair="+encoded+"&interval="+map.kraken;
+  normalize=d=>{const rows=Object.values(d?.result||{}).find(Array.isArray);if((d?.error||[]).length||!rows)throw new Error("Kraken returned no candle data.");return rows.map(r=>({timestamp:Number(r[0])*1000,open:r[1],high:r[2],low:r[3],close:r[4],volume:r[6]}));};
+ }else{
+  endpoint="https://api.exchange.coinbase.com/products/"+encoded+"/candles?granularity="+map.coinbase;
+  normalize=rows=>{if(!Array.isArray(rows))throw new Error("Coinbase returned no candle data.");return rows.map(r=>({timestamp:Number(r[0])*1000,open:r[3],high:r[2],low:r[1],close:r[4],volume:r[5]}));};
+ }
+ try{
+  const response=await fetch(endpoint,{headers:{"accept":"application/json","user-agent":"PASSPOINT-AI/1.0"},cf:{cacheTtl:5,cacheEverything:true}});
+  if(!response.ok)return json({error:"Market-data provider returned HTTP "+response.status,provider,symbol},502);
+  const raw=await response.json();
+  const rows=normalize(raw);
+  if(!Array.isArray(rows)||rows.length<100)return json({error:"Provider returned fewer than 100 candles; AI analysis requires a larger verified history."},502);
+  rows.sort((a,b)=>a.timestamp-b.timestamp);
+  const candles=rows.slice(-limit).map(row=>({timestamp:Number(row.timestamp),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close),volume:Number(row.volume)}));
+  if(candles.some(row=>!validCandle(row)))return json({error:"Provider returned malformed OHLCV data.",provider,symbol},502);
+  for(let i=1;i<candles.length;i++)if(candles[i].timestamp<=candles[i-1].timestamp)return json({error:"Provider returned duplicate or unordered candle timestamps."},502);
+  return json({provider:provider.toLowerCase(),product:"spot",symbol,interval, candles,source:"official public exchange REST API",received_at:new Date().toISOString(),live_execution_enabled:false});
+ }catch(error){return json({error:error instanceof Error?error.message:"Market-data request failed.",provider:provider.toLowerCase(),symbol},502);}
+}
+
 async function brokerConnections(request,env,user){
  if(request.method==="GET"){
   const result=await env.DB.prepare("SELECT id,provider,label,environment,external_account_id,server_name,status,permissions_json,created_at,updated_at FROM broker_connections WHERE user_id=? ORDER BY created_at DESC").bind(user.id).all();
@@ -121,7 +180,7 @@ async function brokerConnections(request,env,user){
  }
  return json({error:"Method not allowed."},405);
 }
-export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"allow":"GET, POST, DELETE, OPTIONS","access-control-allow-methods":"GET, POST, DELETE, OPTIONS","access-control-allow-headers":"content-type"}});if(url.pathname==="/api/market-data/ticker"&&request.method==="GET")return publicTicker(request);if(url.pathname==="/api/health"&&request.method==="GET"){try{await env.DB.prepare("SELECT 1").first();return json({status:"ok",service:"PASSPOINT API",database:"connected",mode:"hybrid-integration-foundation",liveTradingEnabled:false})}catch{return json({status:"degraded",database:"unavailable"},503)}}
+export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"allow":"GET, POST, DELETE, OPTIONS","access-control-allow-methods":"GET, POST, DELETE, OPTIONS","access-control-allow-headers":"content-type"}});if(url.pathname==="/api/market-data/candles"&&request.method==="GET")return publicCandles(request);if(url.pathname==="/api/market-data/ticker"&&request.method==="GET")return publicTicker(request);if(url.pathname==="/api/health"&&request.method==="GET"){try{await env.DB.prepare("SELECT 1").first();return json({status:"ok",service:"PASSPOINT API",database:"connected",mode:"hybrid-integration-foundation",liveTradingEnabled:false})}catch{return json({status:"degraded",database:"unavailable"},503)}}
  if(request.method!=="GET"&&request.method!=="POST"&&request.method!=="DELETE")return json({error:"Method not allowed."},405);
  if(url.pathname==="/api/auth/register"&&request.method==="POST")return auth(request,env,true);
  if(url.pathname==="/api/auth/login"&&request.method==="POST")return auth(request,env,false);
