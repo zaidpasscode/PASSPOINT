@@ -12,6 +12,7 @@ from sklearn.metrics import accuracy_score, balanced_accuracy_score, log_loss, p
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import RobustScaler
+from passpoint_ai.regimes import detect_market_regime
 
 FEATURE_COLUMNS = [
     "return_1", "return_3", "return_6", "return_12",
@@ -179,6 +180,7 @@ def predict_latest(model: Any, bars: pd.DataFrame) -> dict[str, Any]:
         "model_probability": round(float(probability), 6),
         "class_probabilities": {labels[int(k)]: round(float(v), 6) for k, v in zip(classes, probabilities)},
         "bar_count": int(len(features)),
+        "market_regime": detect_market_regime(bars),
         "model_status": "trained",
         "execution_authorized": False,
     }
