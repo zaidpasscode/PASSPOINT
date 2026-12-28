@@ -53,3 +53,43 @@ test("reports upstream errors without fabricating a quote", async () => {
     globalThis.fetch = original;
   }
 });
+
+
+test("returns normalized chronological OHLCV candles", async () => {
+  const original = globalThis.fetch;
+  const rows = Array.from({ length: 120 }, (_, i) => {
+    const price = 100 + i;
+    return [1700000000000 + i * 60000, String(price), String(price + 2),
+      String(price - 2), String(price + 1), "12.5"];
+  });
+  globalThis.fetch = async () => new Response(JSON.stringify(rows), { status: 200 });
+  try {
+    const response = await worker.fetch(
+      request("provider=BINANCE&symbol=BTCUSDT&interval=1m&limit=120"), env
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.candles.length, 120);
+    assert.equal(body.candles[0].timestamp, 1700000000000);
+    assert.equal(body.candles[119].close, 220);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("rejects malformed OHLCV candle history", async () => {
+  const original = globalThis.fetch;
+  const rows = Array.from({ length: 100 }, (_, i) => [
+    1700000000000 + i * 60000, "100", "99", "98", "101", "5"
+  ]);
+  globalThis.fetch = async () => new Response(JSON.stringify(rows), { status: 200 });
+  try {
+    const response = await worker.fetch(
+      request("provider=BINANCE&symbol=BTCUSDT&interval=1m&limit=100"), env
+    );
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /malformed OHLCV/i);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
