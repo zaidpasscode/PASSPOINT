@@ -82,3 +82,34 @@ def test_risk_gate_blocks_daily_loss_limit():
         broker_connected=True, user_enabled_automation=True, model_approved=True,
     )
     assert not allowed
+
+
+def test_timestamp_validation_rejects_invalid_candle_relationships():
+    class Bar:
+        def __init__(self, timestamp):
+            self.timestamp = timestamp
+        def model_dump(self):
+            return {"timestamp": self.timestamp, "open": 10, "high": 9,
+                    "low": 8, "close": 9, "volume": 10}
+    with pytest.raises(ValueError, match="high is below"):
+        validate_timestamped_bars([Bar(i + 1) for i in range(100)])
+
+
+def test_risk_gate_fails_closed_on_non_finite_account_equity():
+    allowed, reason = validate_trade_intent(
+        account_equity=float("nan"), daily_realized_pnl=0, open_positions=0,
+        trades_today=0, risk_fraction=0.005, limits=RiskLimits(),
+        broker_connected=True, user_enabled_automation=True, model_approved=True,
+    )
+    assert not allowed
+    assert "non-finite" in reason.lower()
+
+
+def test_risk_gate_fails_closed_on_invalid_position_count():
+    allowed, reason = validate_trade_intent(
+        account_equity=1000, daily_realized_pnl=0, open_positions=-1,
+        trades_today=0, risk_fraction=0.005, limits=RiskLimits(),
+        broker_connected=True, user_enabled_automation=True, model_approved=True,
+    )
+    assert not allowed
+    assert "count" in reason.lower()
