@@ -30,7 +30,11 @@ def test_model_path_rejects_unsupported_timeframes(tmp_path):
 
 
 def test_market_request_restricts_symbol_and_timeframe_scope():
+    bars = [
+        {"timestamp": i + 1, "open": 100, "high": 102, "low": 99, "close": 101, "volume": 1}
+        for i in range(100)
+    ]
     with pytest.raises(ValidationError):
-        MarketRequest(symbol="BTC/USDT", timeframe="1m", bars=[])
+        MarketRequest(symbol="BTC/USDT", timeframe="1m", bars=bars)
     with pytest.raises(ValidationError):
-        MarketRequest(symbol="BTCUSDT", timeframe="2m", bars=[])
+        MarketRequest(symbol="BTCUSDT", timeframe="2m", bars=bars)
