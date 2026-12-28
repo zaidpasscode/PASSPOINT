@@ -24,6 +24,8 @@ jobs:
         run: npm run build
       - name: Compile Python services
         run: python -m py_compile services/mt5-bridge/app.py services/ai-engine/app.py services/ai-engine/passpoint_ai/engine.py services/ai-engine/passpoint_ai/risk.py services/ai-engine/passpoint_ai/regimes.py services/ai-engine/passpoint_ai/evaluation.py services/ai-engine/passpoint_ai/market_data.py services/connectors/passpoint_connectors/market_data.py services/connectors/passpoint_connectors/registry.py
+      - name: Build private AI engine container
+        run: docker build -t passpoint-ai-engine -f services/ai-engine/Dockerfile services/ai-engine
       - name: Run AI engine tests
         working-directory: services/ai-engine
         run: python -m pytest -q
