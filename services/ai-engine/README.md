@@ -44,6 +44,30 @@ Do not expose this service directly to the public internet. Put it behind a priv
 
 The first implementation requires at least 500 complete labelled samples after feature preparation. It returns holdout classification metrics, but those metrics are not proof of profitability. Production evaluation still needs walk-forward folds, realistic spread/slippage/commission modelling, out-of-sample periods, broker-specific validation and ongoing drift monitoring.
 
+
+## Container deployment
+
+Build from the repository root:
+
+```sh
+docker build -t passpoint-ai-engine -f services/ai-engine/Dockerfile services/ai-engine
+```
+
+Run it on a private container host with a persistent volume mounted at `/data/models` and a protected environment file outside the repository:
+
+```sh
+docker run -d --name passpoint-ai-engine --restart unless-stopped \
+  --env-file /secure/path/passpoint-ai.env \
+  -v passpoint-ai-models:/data/models \
+  -p 127.0.0.1:8100:8100 passpoint-ai-engine
+```
+
+The environment file must set a long random `PASSPOINT_AI_SERVICE_KEY`, `PASSPOINT_MODEL_PATH=/data/models/passpoint-ensemble.joblib`, and optionally `PORT=8100`. Do not commit that file or paste the key into chat. The persistent volume is required: model artifacts are stored separately for each symbol/timeframe and must survive container restarts.
+
+For a remote host, expose the service only over HTTPS and restrict inbound access to the Cloudflare Worker where the host supports it. Configure the Worker variable `AI_ENGINE_URL` to the private service's HTTPS base URL and add `PASSPOINT_AI_SERVICE_KEY` as a Cloudflare Worker secret. The Worker proxy requires both; it returns an explicit unavailable response if either is missing. Never put the service key in frontend code.
+
+A container build does not deploy the service or create a trained model. Train and review a separate model for each instrument/timeframe before analysis can return a prediction. Keep `/health` reachable to the platform health checker, but keep `/v1/train`, `/v1/analyze` and `/v1/evaluate` behind the service key and private network.
+
 ## Important limitations
 
 - The service does not fetch market data. A verified market-data adapter must supply it.
