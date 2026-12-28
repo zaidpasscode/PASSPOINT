@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090909"><title>PASSPOINT CLOUD</title>
+<style>
+:root{color-scheme:dark;--bg:#090909;--panel:#151515;--line:#292929;--gold:#d6ad52;--muted:#a1a1aa;--green:#64c78a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#211b0c 0,#090909 45%);color:#f5f5f5;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:24px 16px 56px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:10px 0 20px}.brand{font-weight:850;letter-spacing:.12em;color:var(--gold);font-size:19px}.tag{font-size:11px;color:var(--muted);letter-spacing:.12em}
+h1{font-size:clamp(30px,7vw,54px);line-height:1.02;margin:36px 0 12px}.lead{color:#c6c6c6;max-width:690px;line-height:1.6}.status{display:inline-flex;gap:8px;align-items:center;border:1px solid #665126;border-radius:99px;padding:7px 11px;color:#f1d28b;font-size:12px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:24px 0}.card{background:linear-gradient(145deg,#191919,#101010);border:1px solid var(--line);border-radius:15px;padding:18px;min-height:124px}.card small{color:var(--muted)}.value{font-size:23px;font-weight:750;margin:10px 0 4px}.gold{color:var(--gold)}h2{font-size:18px;margin:30px 0 12px}.cap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}.pill{font-size:11px;border:1px solid var(--line);padding:4px 8px;border-radius:99px;color:#d4d4d8}.pill.ok{color:#91d7a9;border-color:#31583c}.pill.off{color:#e7bd75;border-color:#604a28}
+button{background:var(--gold);border:0;border-radius:9px;padding:11px 15px;font-weight:750;color:#17120a}input{width:100%;max-width:540px;background:#111;border:1px solid #383838;color:white;padding:12px;border-radius:9px}footer{margin-top:34px;color:var(--muted);font-size:12px;line-height:1.6}.notice{border-left:3px solid var(--gold);background:#17140d;padding:13px 15px;border-radius:7px;color:#e8dfc9;line-height:1.5}
+</style></head>
+<body><main>
+<header class="top"><div><div class="brand">PASSPOINT CLOUD</div><div class="tag">INDEPENDENT CLOUD PLATFORM INITIATIVE</div></div><span class="status"><i class="dot"></i> FOUNDATION</span></header>
+<h1>Build beyond<br><span class="gold">the cloud.</span></h1>
+<p class="lead">Our own cloud control plane, designed mobile-first. This first release establishes the API, service catalog and resource registry. Compute infrastructure is not provisioned yet.</p>
+<div class="grid">
+ <section class="card"><small>CONTROL PLANE</small><div class="value" id="api">Checking…</div><small id="apiNote">API connection</small></section>
+ <section class="card"><small>COMPUTE CAPACITY</small><div class="value">Not provisioned</div><small>No virtual machines or containers are running.</small></section>
+ <section class="card"><small>CUSTOMER WORKLOADS</small><div class="value">Disabled</div><small>Security and isolation gates remain closed.</small></section>
+ <section class="card"><small>RELEASE</small><div class="value">0.1.0</div><small>Control-plane foundation</small></section>
+</div>
+<div class="notice">This is an infrastructure control-plane prototype, not yet a public VM or container hosting service. No paid resources are enabled by this dashboard.</div>
+<h2>Platform capability</h2><div id="capabilities"><p class="lead">Connect the control API to load the service catalog.</p></div>
+<h2>Connect control API</h2><p class="lead">Enter the deployed PASSPOINT CLOUD API base URL. This is saved only in this page's current session.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="apiUrl" value="https://passpoint-cloud-api.musazaid334.workers.dev" placeholder="https://your-cloud-api.workers.dev" inputmode="url"><button id="connect">Connect</button></div>
+<footer>PASSPOINT CLOUD · Mobile-first engineering project · Billing disabled · No customer code execution enabled.<br>Never paste administrator keys into this dashboard or a public browser page.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+function status(text,note){$("#api").textContent=text;$("#apiNote").textContent=note}
+function render(data){$("#capabilities").innerHTML=data.capabilities.map(item=>{const ready=item.status==="implemented"||item.status==="schema-ready";return '<div class="cap"><span>'+item.name+'</span><span class="pill '+(ready?"ok":"off")+'">'+item.status.replaceAll("-"," ")+'</span></div>'}).join("")}
+async function connect(){const base=$("#apiUrl").value.trim().replace(/\/$/,"");if(!/^https:\/\//.test(base)){status("Not connected","Enter an HTTPS API URL");return}status("Connecting…","Checking API and catalog");try{const [health,catalog]=await Promise.all([fetch(base+"/v1/health"),fetch(base+"/v1/catalog")]);if(!health.ok||!catalog.ok)throw new Error("API returned "+health.status+" / "+catalog.status);const h=await health.json(),c=await catalog.json();status("Online",h.database+" · compute "+h.compute);render(c)}catch(e){status("Unavailable",e.message)}}
+$("#connect").addEventListener("click",connect);
+</script></body></html>
