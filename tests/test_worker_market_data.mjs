@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../src/worker.js";
 
 const env = {};
-const request = (query) => new Request("https://passpoint.test/api/market-data/ticker?" + query);
+const request = (query, path = "/api/market-data/ticker") => new Request("https://passpoint.test" + path + "?" + query);
 
 test("serves a validated Binance Spot quote", async () => {
   const original = globalThis.fetch;
@@ -65,7 +65,7 @@ test("returns normalized chronological OHLCV candles", async () => {
   globalThis.fetch = async () => new Response(JSON.stringify(rows), { status: 200 });
   try {
     const response = await worker.fetch(
-      request("provider=BINANCE&symbol=BTCUSDT&interval=1m&limit=120"), env
+      request("provider=BINANCE&symbol=BTCUSDT&interval=1m&limit=120", "/api/market-data/candles"), env
     );
     const body = await response.json();
     assert.equal(response.status, 200);
@@ -85,7 +85,7 @@ test("rejects malformed OHLCV candle history", async () => {
   globalThis.fetch = async () => new Response(JSON.stringify(rows), { status: 200 });
   try {
     const response = await worker.fetch(
-      request("provider=BINANCE&symbol=BTCUSDT&interval=1m&limit=100"), env
+      request("provider=BINANCE&symbol=BTCUSDT&interval=1m&limit=100", "/api/market-data/candles"), env
     );
     assert.equal(response.status, 502);
     assert.match((await response.json()).error, /malformed OHLCV/i);
