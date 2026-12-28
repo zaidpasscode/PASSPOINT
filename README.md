@@ -1,48 +1,32 @@
-# PASSPOINT
+# PASSPOINT AI
 
-PASSPOINT is being developed as a user-owned, multi-broker trading workspace. A PASSPOINT login is a normal platform account; it is not a simulated broker account.
+PASSPOINT AI is an AI/ML trading automation software project. It is not a broker, exchange, custodian or customer-funds platform. Users connect their own accounts with supported brokers; the broker remains responsible for accounts, funds, order execution and settlement.
 
-## Product direction
+## Product scope
 
-- **LIVE:** connect a user's own real broker account. Real account balances, quotes, orders, profit and loss must be broker-confirmed.
-- **BROKER DEMO:** optionally connect the user's own broker-provided demo account. Its prices and simulated funds come from that broker.
-- The platform must never invent prices, balances or fills and present them as live broker information.
-- The current MT5 connector is an integration foundation. Neither live nor broker-demo order execution is enabled through the website yet.
+- AI/ML market analysis and automated decision support.
+- Secure, user-authorized connections to supported third-party brokers.
+- Risk controls and verified execution through the connected broker, only after each integration passes security and operational testing.
+- No PASSPOINT wallet, customer deposits, withdrawals, pooled funds or internally fabricated trading accounts.
+- No invented market prices, account balances, fills, profits or AI performance claims.
 
-## Build the web application
+## AI engine foundation
 
-```sh
-npm run build
-```
+See [AI engine setup](services/ai-engine/README.md). The first milestone includes OHLCV validation, technical feature engineering, a gradient-boosting/random-forest ensemble baseline, chronological holdout evaluation, authenticated train/analyze APIs and a fail-closed risk-policy gate.
 
-The build uses Node.js and copies the static site from `public/` to `dist/`.
+This is an initial baseline, not a claim of state-of-the-art performance or profitability. The engine does not fetch market data or submit broker orders. Live use requires verified broker data adapters, deeper walk-forward testing, realistic transaction-cost simulation, model approval, monitoring and separately tested execution adapters.
 
-## Cloudflare deployment
+## Infrastructure
 
-- Pages project: `passpoint-web`
-- Build command: `npm run build`
-- Build output: `dist`
-- Root directory: `/`
-- Pages Function `functions/api/[...path].js` proxies same-origin API requests to the `PASSPOINT_API` service binding.
-- Worker `passpoint-api` uses D1 binding `DB`.
+- GitHub for source control and CI.
+- Cloudflare Worker public market-data proxy for validated, read-only Spot tickers and normalized OHLCV candles from Binance, Bybit, OKX, Kraken and Coinbase Exchange.
+- Cloudflare Workers and D1 for existing account/API foundation.
+- Cloudflare Pages for frontend hosting.
+- Private, isolated services for broker connectivity and Python ML workloads.
+- Python 3.12 for the AI service.
 
-Apply migrations in order to the target D1 database before deploying Worker changes:
-- `migrations/0001_initial_schema.sql`
-- `migrations/0002_authentication.sql`
-- `migrations/0003_mt5_demo_foundation.sql`
+Never expose internal AI or broker services directly to the public internet. Keep service credentials out of browser code and source control.
 
-The account registration flow creates a PASSPOINT user profile, password credential and session atomically. It does not create a simulated wallet or demo trading balance.
+## Existing project state
 
-## MT5 bridge
-
-See [MT5 bridge setup](services/mt5-bridge/README.md) and [hybrid architecture](docs/architecture/mt5-demo-hybrid.md).
-
-The Python bridge requires a Windows machine/VPS with the MetaTrader 5 desktop terminal. It must run in an isolated environment per connected account and be reachable only over a private authenticated network.
-
-## Current limitations
-
-- The web UI can save a broker profile, but this is not broker authentication.
-- The MT5 bridge is not yet connected to the Cloudflare Worker or frontend.
-- Live market data must come from a verified broker/data-provider connection; until then the UI intentionally shows a waiting state instead of fabricated quotes.
-- No real-money trading, customer deposits, withdrawals, custody or profit guarantees are enabled.
-- Do not expose the bridge publicly or enable execution until account isolation, private networking, persistent idempotency/rate limits, authorization, risk controls and end-to-end tests are complete.
+The current Cloudflare API and authentication foundation exists. Earlier MT5 bridge code is an isolated integration prototype and is not a production multi-user execution system. The AI-only product direction supersedes the previous broker-workspace/dashboard scope. Do not deploy the AI service or enable real-money automation until the staged validation and security gates are complete.
