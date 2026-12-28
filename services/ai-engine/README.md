@@ -9,7 +9,7 @@ This is the first AI/ML foundation for PASSPOINT. It is an analysis and model-tr
 - Soft-voting ensemble using histogram gradient boosting and random forest.
 - Future-horizon directional labels with a configurable minimum-return threshold.
 - Chronological 80/20 holdout evaluation (never random train/test shuffling).
-- Model persistence with atomic file replacement.
+- Model persistence with atomic file replacement and separate artifacts per instrument/timeframe, preventing accidental cross-market model reuse.
 - Authenticated training and inference endpoints.
 - Market-regime detection (trending, ranging, high volatility).
 - Purged expanding-window walk-forward evaluation with spread, commission and slippage assumptions.
@@ -49,7 +49,7 @@ The first implementation requires at least 500 complete labelled samples after f
 - The service does not fetch market data. A verified market-data adapter must supply it.
 - It does not submit, modify or close broker orders.
 - The current model is a baseline ensemble, not a claim of state-of-the-art performance.
-- A model trained on one instrument/timeframe must not be assumed valid for another.
+- Each instrument/timeframe has its own model artifact; an untrained or unreviewed instrument/timeframe returns no prediction.
 - No model is approved for live execution by this service. `live_execution_approved` is always false.
 - Keep datasets and model artifacts versioned and record their provenance before production use.
 - Never deploy model training as an unauthenticated public endpoint.
