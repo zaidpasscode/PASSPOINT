@@ -1,12 +1,18 @@
-"""Public market-data adapters. No credentials, account access or order placement here."""
+"""Read-only public market-data adapters with strict response validation."""
 from __future__ import annotations
+
 from dataclasses import asdict, dataclass
+from decimal import Decimal, InvalidOperation
 import json
 from typing import Callable
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+
 class ProviderUnavailable(RuntimeError):
-    pass
+    """The provider could not return a usable public market-data response."""
+
 
 @dataclass(frozen=True)
 class Quote:
@@ -18,58 +24,168 @@ class Quote:
     timestamp_ms: int | None
     source: str
 
+
 Transport = Callable[[str], dict]
 
+
 def _http_json(url: str) -> dict:
-    request = Request(url, headers={"User-Agent": "PASSPOINT/0.1 public-market-data"})
-    with urlopen(request, timeout=8) as response:
-        return json.loads(response.read().decode("utf-8"))
+    """Fetch one JSON response; never retry aggressively or hide provider errors."""
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "PASSPOINT/0.2 public-market-data",
+        },
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        raise ProviderUnavailable(f"Market-data provider returned HTTP {exc.code}") from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise ProviderUnavailable("Market-data provider could not be reached") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ProviderUnavailable("Market-data provider returned invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ProviderUnavailable("Market-data provider returned an unexpected response")
+    return payload
+
+
+def _required_price(value: object, field: str = "price") -> str:
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ProviderUnavailable(f"Provider response has an invalid {field}") from exc
+    if not number.is_finite() or number <= 0:
+        raise ProviderUnavailable(f"Provider response has an invalid {field}")
+    return str(value)
+
+
+def _optional_price(value: object, field: str) -> str | None:
+    if value in (None, ""):
+        return None
+    return _required_price(value, field)
+
+
+def _timestamp(value: object) -> int | None:
+    if value in (None, ""):
+        return None
+    try:
+        result = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ProviderUnavailable("Provider response has an invalid timestamp") from exc
+    if result <= 0:
+        raise ProviderUnavailable("Provider response has an invalid timestamp")
+    return result
+
+
+def _native_symbol(symbol: str) -> str:
+    """Keep provider-native product identifiers; do not guess pair conversions."""
+    value = symbol.strip().upper()
+    if not value or len(value) > 40 or any(ch.isspace() for ch in value):
+        raise ValueError("A valid provider-native symbol is required")
+    return value
+
 
 class PublicMarketDataClient:
-    """Read-only public ticker client with injectable transport for deterministic tests."""
+    """Read-only public ticker client with injectable transport for deterministic tests.
+
+    Symbols must use each provider's native format:
+    Binance/Bybit: BTCUSDT; OKX: BTC-USDT; Kraken: XBTUSD (or its
+    provider-returned pair key); Coinbase Exchange: BTC-USD.
+    """
+
     def __init__(self, transport: Transport = _http_json):
         self.transport = transport
 
     def ticker(self, provider: str, symbol: str) -> dict:
-        symbol = symbol.strip().upper()
-        if not symbol or len(symbol) > 40:
-            raise ValueError("A valid symbol is required")
+        symbol = _native_symbol(symbol)
+        encoded = quote(symbol, safe="")
+
         if provider == "binance":
-            data = self.transport(f"https://api.binance.com/api/v3/ticker/price?symbol={symbol}")
-            return asdict(Quote(provider, symbol, str(data["price"]), None, None, None, "Binance Spot REST public ticker"))
+            data = self.transport(
+                f"https://api.binance.com/api/v3/ticker/price?symbol={encoded}"
+            )
+            return asdict(Quote(
+                provider, symbol, _required_price(data.get("price")),
+                None, None, None, "Binance Spot REST public ticker",
+            ))
+
         if provider == "bybit":
-            data = self.transport(f"https://api.bybit.com/v5/market/tickers?category=spot&symbol={symbol}")
-            rows = data.get("result", {}).get("list", [])
-            if data.get("retCode") != 0 or not rows:
+            data = self.transport(
+                f"https://api.bybit.com/v5/market/tickers?category=spot&symbol={encoded}"
+            )
+            rows = data.get("result", {}).get("list", []) if isinstance(data.get("result"), dict) else []
+            if data.get("retCode") != 0 or not rows or not isinstance(rows[0], dict):
                 raise ProviderUnavailable(f"Bybit returned no spot ticker for {symbol}")
             row = rows[0]
-            return asdict(Quote(provider, symbol, str(row["lastPrice"]), row.get("bid1Price"), row.get("ask1Price"), int(row["ts"]) if row.get("ts") else None, "Bybit V5 public market REST"))
+            return asdict(Quote(
+                provider, symbol, _required_price(row.get("lastPrice")),
+                _optional_price(row.get("bid1Price"), "bid"),
+                _optional_price(row.get("ask1Price"), "ask"),
+                _timestamp(data.get("time") or row.get("ts")),
+                "Bybit V5 Spot public market REST",
+            ))
+
         if provider == "okx":
-            inst = symbol[:-4] + "-" + symbol[-4:] if symbol.endswith("USDT") else symbol
-            data = self.transport(f"https://www.okx.com/api/v5/market/ticker?instId={inst}")
+            data = self.transport(
+                f"https://www.okx.com/api/v5/market/ticker?instId={encoded}"
+            )
             rows = data.get("data", [])
-            if data.get("code") != "0" or not rows:
-                raise ProviderUnavailable(f"OKX returned no ticker for {inst}")
+            if data.get("code") != "0" or not rows or not isinstance(rows[0], dict):
+                raise ProviderUnavailable(f"OKX returned no ticker for {symbol}")
             row = rows[0]
-            return asdict(Quote(provider, inst, str(row["last"]), row.get("bidPx"), row.get("askPx"), int(row["ts"]) if row.get("ts") else None, "OKX public market REST"))
+            return asdict(Quote(
+                provider, symbol, _required_price(row.get("last")),
+                _optional_price(row.get("bidPx"), "bid"),
+                _optional_price(row.get("askPx"), "ask"),
+                _timestamp(row.get("ts")), "OKX public market REST",
+            ))
+
         if provider == "kraken":
-            pair = symbol
-            data = self.transport(f"https://api.kraken.com/0/public/Ticker?pair={pair}")
-            if data.get("error"):
-                raise ProviderUnavailable("Kraken ticker request failed: " + ", ".join(data["error"]))
+            data = self.transport(
+                f"https://api.kraken.com/0/public/Ticker?pair={encoded}"
+            )
+            errors = data.get("error", [])
             rows = data.get("result", {})
-            if not rows:
-                raise ProviderUnavailable(f"Kraken returned no ticker for {pair}")
+            if errors or not isinstance(rows, dict) or not rows:
+                detail = ", ".join(str(item) for item in errors) if errors else "no ticker data"
+                raise ProviderUnavailable(f"Kraken ticker request failed: {detail}")
             row = next(iter(rows.values()))
-            return asdict(Quote(provider, pair, str(row["c"][0]), row["b"][0], row["a"][0], None, "Kraken public REST ticker"))
+            if not isinstance(row, dict) or not row.get("c"):
+                raise ProviderUnavailable(f"Kraken returned an invalid ticker for {symbol}")
+            return asdict(Quote(
+                provider, symbol, _required_price(row["c"][0]),
+                _optional_price(row.get("b", [None])[0], "bid"),
+                _optional_price(row.get("a", [None])[0], "ask"),
+                None, "Kraken public REST ticker",
+            ))
+
         if provider == "coinbase_exchange":
-            product = symbol[:-3] + "-" + symbol[-3:] if symbol.endswith("USD") else symbol
-            data = self.transport(f"https://api.exchange.coinbase.com/products/{product}/ticker")
-            return asdict(Quote(provider, product, str(data["price"]), data.get("bid"), data.get("ask"), None, "Coinbase Exchange public REST ticker"))
-        raise ProviderUnavailable(f"No public market-data adapter is implemented for {provider}")
+            data = self.transport(
+                f"https://api.exchange.coinbase.com/products/{encoded}/ticker"
+            )
+            if not isinstance(data, dict):
+                raise ProviderUnavailable("Coinbase returned an invalid ticker")
+            return asdict(Quote(
+                provider, symbol, _required_price(data.get("price")),
+                _optional_price(data.get("bid"), "bid"),
+                _optional_price(data.get("ask"), "ask"),
+                None, "Coinbase Exchange public REST ticker",
+            ))
+
+        raise ProviderUnavailable(
+            f"No public market-data adapter is implemented for {provider}"
+        )
 
     def account(self, provider: str) -> None:
-        raise ProviderUnavailable("Private account access is not implemented. Connect only through the future encrypted authorization flow.")
+        raise ProviderUnavailable(
+            "Private account access is not implemented. Use the future encrypted "
+            "per-user authorization flow."
+        )
 
     def place_order(self, provider: str, *_args, **_kwargs) -> None:
-        raise ProviderUnavailable("Order execution is deliberately disabled until authentication, risk checks, idempotency and reconciliation are implemented and tested.")
+        raise ProviderUnavailable(
+            "Order execution is disabled until authentication, risk checks, "
+            "idempotency, reconciliation and provider contract tests are complete."
+        )
