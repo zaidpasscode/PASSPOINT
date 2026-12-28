@@ -23,7 +23,7 @@ jobs:
       - name: Build web application
         run: npm run build
       - name: Compile Python services
-        run: python -m py_compile services/mt5-bridge/app.py services/ai-engine/app.py services/ai-engine/passpoint_ai/engine.py services/ai-engine/passpoint_ai/risk.py
+        run: python -m py_compile services/mt5-bridge/app.py services/ai-engine/app.py services/ai-engine/passpoint_ai/engine.py services/ai-engine/passpoint_ai/risk.py services/ai-engine/passpoint_ai/regimes.py services/ai-engine/passpoint_ai/evaluation.py services/ai-engine/passpoint_ai/market_data.py
       - name: Run AI engine tests
         working-directory: services/ai-engine
         run: python -m pytest -q
