@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "catalogStatus": "research_catalog_not_connected",
+  "lastReviewed": "2026-12-28",
+  "important": "A catalog entry is not a working or approved connector. Each adapter must pass provider-specific authentication, market-data, order, reconciliation, security, regional-availability and end-to-end tests before it can be enabled.",
+  "connectionModes": [
+    {
+      "id": "metatrader5",
+      "name": "MetaTrader 5",
+      "type": "platform_gateway",
+      "scope": "Broker accounts offered through an MT5 terminal",
+      "capabilities": ["account_read", "market_data", "positions_read", "orders"],
+      "requirements": ["A broker account on an MT5 server", "A securely hosted MT5 terminal/bridge", "Broker-specific symbol and execution validation"],
+      "limitations": ["The current PASSPOINT bridge is demo-only and local-terminal based; it is not a production multi-user connector."],
+      "documentation": "https://www.metatrader5.com/en/terminal/help/algotrading",
+      "implementationStatus": "prototype_demo_only"
+    },
+    {
+      "id": "ctrader_open_api",
+      "name": "cTrader Open API",
+      "type": "platform_gateway",
+      "scope": "cTrader-affiliated broker accounts",
+      "capabilities": ["oauth_account_authorization", "account_read", "live_market_data", "historical_market_data", "positions_read", "orders"],
+      "requirements": ["Registered cTrader application", "User OAuth authorization", "Separate demo and live connection environments"],
+      "limitations": ["Only accounts with cTrader-affiliated brokers; provider rate limits apply."],
+      "documentation": "https://help.ctrader.com/open-api/",
+      "implementationStatus": "catalogued_not_implemented"
+    }
+  ],
+  "directBrokerApis": [
+    {
+      "id": "oanda_v20",
+      "name": "OANDA",
+      "markets": ["forex", "commodities", "indices", "CFDs"],
+      "protocols": ["REST", "HTTP streaming"],
+      "capabilities": ["account_read", "live_market_data", "historical_market_data", "orders", "positions_read"],
+      "authentication": "Broker-issued API token; separate practice and live credentials/environments",
+      "requirements": ["Eligible OANDA v20 account", "API token", "Account ID"],
+      "documentation": "https://help.oanda.com/us/en/faqs/api-user-guide.htm",
+      "implementationStatus": "catalogued_not_implemented"
+    },
+    {
+      "id": "ig",
+      "name": "IG",
+      "markets": ["forex", "indices", "commodities", "cryptocurrencies", "CFDs"],
+      "protocols": ["REST", "streaming"],
+      "capabilities": ["account_read", "live_market_data", "historical_market_data", "orders", "positions_read"],
+      "authentication": "IG API credentials and account authentication",
+      "requirements": ["Eligible IG account", "API key", "Regional product and account eligibility"],
+      "documentation": "https://www.ig.com/en/trading-platforms/trading-apis",
+      "implementationStatus": "catalogued_not_implemented"
+    },
+    {
+      "id": "interactive_brokers",
+      "name": "Interactive Brokers",
+      "markets": ["stocks", "options", "futures", "forex", "bonds", "funds"],
+      "protocols": ["Web API REST/WebSocket", "TWS API", "FIX"],
+      "capabilities": ["account_read", "live_market_data", "historical_market_data", "orders", "positions_read"],
+      "authentication": "OAuth or authenticated IB Gateway/TWS session, depending on API",
+      "requirements": ["Eligible IBKR account", "Required market-data entitlements", "Gateway/session setup for TWS API"],
+      "limitations": ["FIX access and some capabilities are institutional or permission restricted."],
+      "documentation": "https://www.interactivebrokers.com/en/trading/ib-api.php",
+      "implementationStatus": "catalogued_not_implemented"
+    },
+    {
+      "id": "saxo_openapi",
+      "name": "Saxo Bank",
+      "markets": ["forex", "stocks", "ETFs", "options", "futures", "CFDs", "bonds"],
+      "protocols": ["REST", "WebSocket"],
+      "capabilities": ["oauth_account_authorization", "account_read", "live_market_data", "historical_market_data", "orders", "positions_read"],
+      "authentication": "OAuth 2.0 application credentials",
+      "requirements": ["Saxo developer application", "Simulation access for testing", "Separate live application credentials and approval"],
+      "documentation": "https://www.developer.saxo/openapi/learn",
+      "implementationStatus": "catalogued_not_implemented"
+    },
+    {
+      "id": "fxcm",
+      "name": "FXCM",
+      "markets": ["forex", "CFDs"],
+      "protocols": ["ForexConnect/FCLite", "Java API", "FIX"],
+      "capabilities": ["account_read", "live_market_data", "historical_market_data", "orders", "positions_read"],
+      "authentication": "FXCM-issued API access credentials",
+      "requirements": ["Eligible FXCM account", "API access enabled for the account"],
+      "limitations": ["FIX has account and service eligibility requirements."],
+      "documentation": "https://www.fxcm.com/markets/algorithmic-trading/api-trading/",
+      "implementationStatus": "catalogued_not_implemented"
+    },
+    {
+      "id": "forex_com",
+      "name": "FOREX.com",
+      "markets": ["forex", "indices", "commodities", "CFDs"],
+      "protocols": ["REST", "streaming"],
+      "capabilities": ["account_read", "live_market_data", "historical_market_data", "orders", "positions_read"],
+      "authentication": "Broker-issued API access",
+      "requirements": ["Eligible regional account", "API access requested and enabled by FOREX.com support"],
+      "limitations": ["API access is not automatically enabled for every account or region."],
+      "documentation": "https://www.forex.com/en-us/trading-tools/api-trading/",
+      "implementationStatus": "catalogued_not_implemented"
+    }
+  ],
+  "notVerifiedOrNotSupported": [
+    {
+      "id": "pocket_option",
+      "name": "Pocket Option",
+      "reason": "No official public developer API for account authentication and order execution has been verified in this review. Unofficial libraries, session-cookie extraction, scraping and reverse-engineered endpoints are not accepted as production integrations.",
+      "implementationStatus": "unsupported_pending_official_api"
+    },
+    {
+      "id": "other_brokers",
+      "name": "Other brokerages",
+      "reason": "Must be added only after verifying an official API or supported platform gateway, account eligibility, permitted use, and technical documentation.",
+      "implementationStatus": "discovery_required"
+    }
+  ]
+}
