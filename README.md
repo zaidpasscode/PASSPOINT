@@ -19,6 +19,7 @@ This is an initial baseline, not a claim of state-of-the-art performance or prof
 ## Infrastructure
 
 - GitHub for source control and CI.
+- Cloudflare Worker public market-data proxy for validated, read-only Spot ticker quotes from Binance, Bybit, OKX, Kraken and Coinbase Exchange.
 - Cloudflare Workers and D1 for existing account/API foundation.
 - Cloudflare Pages for frontend hosting.
 - Private, isolated services for broker connectivity and Python ML workloads.
