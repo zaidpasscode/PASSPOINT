@@ -10,3 +10,7 @@ database_id = "190bd1a7-bf53-4879-a3a9-1791ff0fa342"
 
 [observability]
 enabled = true
+redact_query_string = true
+
+[observability.traces]
+enabled = true
