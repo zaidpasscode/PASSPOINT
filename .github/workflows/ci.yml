@@ -19,7 +19,7 @@ jobs:
       - name: Install AI engine dependencies
         run: python -m pip install -r services/ai-engine/requirements.txt pytest
       - name: Check Worker and frontend JavaScript
-        run: node --check src/worker.js && node --check public/app.js
+        run: node --check src/worker.js && node --check public/app.js && node --test tests/test_worker_market_data.mjs
       - name: Build web application
         run: npm run build
       - name: Compile Python services
