@@ -51,7 +51,6 @@ def _validate_bars(bars: pd.DataFrame) -> pd.DataFrame:
 def build_features(bars: pd.DataFrame) -> pd.DataFrame:
     df = _validate_bars(bars)
     close, high, low = df.close, df.high, df.low
-    returns = close.pct_change()
     ema8 = close.ewm(span=8, adjust=False).mean()
     ema21 = close.ewm(span=21, adjust=False).mean()
     ema55 = close.ewm(span=55, adjust=False).mean()
@@ -72,7 +71,6 @@ def build_features(bars: pd.DataFrame) -> pd.DataFrame:
     upper, lower = mid + 2*std, mid - 2*std
     vol_mean = df.volume.rolling(30).mean()
     vol_std = df.volume.rolling(30).std()
-    candle_range = (high-low).replace(0, np.nan)
     features = pd.DataFrame(index=df.index)
     for period in (1, 3, 6, 12):
         features[f"return_{period}"] = close.pct_change(period)
@@ -129,11 +127,21 @@ def train_walk_forward(bars: pd.DataFrame, horizon: int = 3, edge: float = 0.000
     split = int(len(dataset) * 0.8)
     if split < 300 or len(dataset)-split < 100:
         raise ValueError("Insufficient chronological train/test samples.")
+    # Purge the final horizon rows from training so their forward labels cannot
+    # overlap the chronological holdout window.
+    train_end = split - horizon
+    if train_end < 300:
+        raise ValueError("Insufficient training samples after the horizon purge.")
+    if y.iloc[:train_end].nunique() < 2:
+        raise ValueError("Training data contains fewer than two directional classes.")
     model = make_model()
-    model.fit(X.iloc[:split], y.iloc[:split])
-    predicted = model.predict(X.iloc[split:])
-    probabilities = model.predict_proba(X.iloc[split:])
+    model.fit(X.iloc[:train_end], y.iloc[:train_end])
+    test_x, test_y = X.iloc[split:], y.iloc[split:]
+    predicted = model.predict(test_x)
+    probabilities = model.predict_proba(test_x)
     classes = model.named_steps["ensemble"].classes_
+    if not set(test_y.unique()).issubset(set(classes)):
+        raise ValueError("Holdout contains a class absent from training; collect more representative data.")
     metrics = {
         "accuracy": float(accuracy_score(y.iloc[split:], predicted)),
         "balanced_accuracy": float(balanced_accuracy_score(y.iloc[split:], predicted)),
