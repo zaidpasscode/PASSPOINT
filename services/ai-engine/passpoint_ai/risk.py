@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+
 
 @dataclass(frozen=True)
 class RiskLimits:
@@ -23,6 +25,30 @@ def validate_trade_intent(
     model_approved: bool,
 ) -> tuple[bool, str]:
     """Fail-closed policy gate. It does not calculate or submit broker orders."""
+    numeric_values = (
+        account_equity,
+        daily_realized_pnl,
+        risk_fraction,
+        limits.max_risk_fraction,
+        limits.max_daily_loss_fraction,
+    )
+    if any(not isinstance(value, (int, float)) or not math.isfinite(value) for value in numeric_values):
+        return False, "Risk inputs contain invalid or non-finite values."
+    if (
+        not isinstance(open_positions, int)
+        or isinstance(open_positions, bool)
+        or not isinstance(trades_today, int)
+        or isinstance(trades_today, bool)
+        or open_positions < 0
+        or trades_today < 0
+        or not isinstance(limits.max_open_positions, int)
+        or not isinstance(limits.max_trades_per_day, int)
+        or limits.max_open_positions < 1
+        or limits.max_trades_per_day < 1
+    ):
+        return False, "Position or trade-count limits are invalid."
+    if not 0 < limits.max_risk_fraction <= 1 or not 0 < limits.max_daily_loss_fraction <= 1:
+        return False, "Configured risk limits are outside safe bounds."
     if not broker_connected:
         return False, "Broker connection is unavailable."
     if not user_enabled_automation:
