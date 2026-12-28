@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import re
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -13,8 +15,24 @@ from passpoint_ai.market_data import validate_timestamped_bars
 
 MODEL_PATH = os.environ.get("PASSPOINT_MODEL_PATH", "var/models/passpoint-ensemble.joblib")
 SERVICE_KEY = os.environ.get("PASSPOINT_AI_SERVICE_KEY", "")
+SYMBOL_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{1,31}$")
+SUPPORTED_TIMEFRAMES = {"1m", "5m", "15m", "30m", "1h", "4h", "1d"}
 
-app = FastAPI(title="PASSPOINT AI Engine", version="0.2.0")
+app = FastAPI(title="PASSPOINT AI Engine", version="0.3.0")
+
+
+def model_path_for(symbol: str, timeframe: str, base_path: str | Path = MODEL_PATH) -> Path:
+    """Return an isolated artifact path for one normalized instrument/timeframe."""
+    normalized_symbol = symbol.strip().upper()
+    normalized_timeframe = timeframe.strip().lower()
+    if not SYMBOL_PATTERN.fullmatch(normalized_symbol):
+        raise ValueError("Symbol contains unsupported characters.")
+    if normalized_timeframe not in SUPPORTED_TIMEFRAMES:
+        raise ValueError("Unsupported timeframe.")
+    base = Path(base_path)
+    suffix = base.suffix or ".joblib"
+    stem = base.stem or "passpoint-ensemble"
+    return base.with_name(f"{stem}.{normalized_symbol}.{normalized_timeframe}{suffix}")
 
 
 class Bar(BaseModel):
@@ -27,8 +45,8 @@ class Bar(BaseModel):
 
 
 class MarketRequest(BaseModel):
-    symbol: str = Field(min_length=3, max_length=32)
-    timeframe: str = Field(min_length=1, max_length=8)
+    symbol: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$")
+    timeframe: str = Field(pattern=r"^(1m|5m|15m|30m|1h|4h|1d)$")
     bars: list[Bar] = Field(min_length=100, max_length=10000)
 
 
@@ -60,12 +78,16 @@ def frame_from_bars(items: list[Bar]) -> pd.DataFrame:
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    model = load_model(MODEL_PATH)
+    base = Path(MODEL_PATH)
+    suffix = base.suffix or ".joblib"
+    stem = base.stem or "passpoint-ensemble"
+    model_count = len(list(base.parent.glob(f"{stem}.*.*{suffix}"))) if base.parent.exists() else 0
     return {
         "service": "PASSPOINT AI Engine",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "status": "ready",
-        "model_loaded": model is not None,
+        "available_instrument_models": model_count,
+        "model_scope": "one artifact per symbol and timeframe",
         "execution_enabled": False,
     }
 
@@ -73,16 +95,18 @@ def health() -> dict[str, Any]:
 @app.post("/v1/train", dependencies=[Depends(require_service_key)])
 def train(request: TrainRequest) -> dict[str, Any]:
     try:
+        artifact = model_path_for(request.symbol, request.timeframe)
         result = train_walk_forward(
             frame_from_bars(request.bars),
             horizon=request.horizon,
             edge=request.minimum_edge,
         )
-        save_model(result.model, MODEL_PATH)
+        save_model(result.model, str(artifact))
         return {
             "status": "trained_pending_review",
             "symbol": request.symbol.upper(),
             "timeframe": request.timeframe,
+            "model_id": artifact.name,
             "samples": result.samples,
             "features": result.features,
             "chronological_holdout_metrics": result.metrics,
@@ -115,9 +139,16 @@ def evaluate(request: EvaluationRequest) -> dict[str, Any]:
 
 @app.post("/v1/analyze", dependencies=[Depends(require_service_key)])
 def analyze(request: MarketRequest) -> dict[str, Any]:
-    model = load_model(MODEL_PATH)
+    try:
+        artifact = model_path_for(request.symbol, request.timeframe)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    model = load_model(str(artifact))
     if model is None:
-        raise HTTPException(status_code=409, detail="No trained model is available. Train and review a model first.")
+        raise HTTPException(
+            status_code=409,
+            detail=f"No reviewed model is available for {request.symbol.upper()} on {request.timeframe}.",
+        )
     try:
         result = predict_latest(model, frame_from_bars(request.bars))
     except ValueError as exc:
@@ -125,6 +156,7 @@ def analyze(request: MarketRequest) -> dict[str, Any]:
     return {
         "symbol": request.symbol.upper(),
         "timeframe": request.timeframe,
+        "model_id": artifact.name,
         **result,
         "order_submitted": False,
     }

@@ -22,3 +22,11 @@
 .saved-connection b{font-size:11px}.saved-connection span{font-size:9px;color:#f2d18d}.saved-connection small,.tiny-note{font-size:9px;color:#899291}
 @media(max-width:950px){.two-col{grid-template-columns:1fr}.risk-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:650px){.hero-visual{position:absolute;right:-60px;bottom:-40px;opacity:.35}.hero-copy{position:relative;z-index:1}.risk-grid{grid-template-columns:1fr 1fr}}
+
+
+.market-quote{display:grid;gap:8px;margin-top:22px;padding:22px;border:1px solid rgba(212,175,55,.24);border-radius:14px;background:rgba(212,175,55,.045)}
+.market-quote small{font-size:10px;letter-spacing:1.6px;color:var(--gold,#d6b35b)}
+.market-quote b{font-size:clamp(28px,5vw,42px);font-weight:700;letter-spacing:-1px;color:var(--text,#f4f0e6);overflow-wrap:anywhere}
+.market-quote span{font-size:12px;color:var(--muted,#a9a49a);overflow-wrap:anywhere}
+#market-form{align-items:end}
+#market-form .primary{min-height:44px;white-space:nowrap}
